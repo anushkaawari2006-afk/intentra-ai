@@ -1,4 +1,4 @@
-"""Loopback-only store. All protected data stays here until Intentra authorizes it."""
+"""Local and Render store. All protected data stays here until Intentra authorizes it."""
 import os, json, base64, http.client, uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -6,8 +6,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 root = Path(__file__).parent
 gateway = urlsplit(os.getenv("GATEWAY","http://127.0.0.1:18080"))
-if gateway.hostname not in ("firewall","localhost","127.0.0.1") or gateway.scheme!="http":
-    raise ValueError("Use the local Intentra gateway")
+public_host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+if public_host:
+    if os.getenv("GATEWAY") != "https://intentra-ai-x3nx.onrender.com":
+        raise ValueError("Set GATEWAY to the exact Intentra HTTPS URL without a trailing slash")
+    allowed_hosts = {public_host, public_host + ":443"}
+    listen = ("0.0.0.0", int(os.environ.get("PORT", "10000")))
+    transport = http.client.HTTPSConnection
+else:
+    if gateway.hostname not in ("firewall","localhost","127.0.0.1") or gateway.scheme!="http":
+        raise ValueError("Use the local Intentra gateway")
+    allowed_hosts = {"localhost:18181","127.0.0.1:18181"}
+    listen = ("0.0.0.0" if gateway.hostname=="firewall" else "127.0.0.1",18181)
+    transport = http.client.HTTPConnection
 auth = "Basic "+base64.b64encode(("bytecart-atlas:"+os.environ["BYTECART_PAIR"]).encode()).decode()
 app,key = os.getenv("INTENTRA_APP_ID"),os.getenv("INTENTRA_KEY")
 if bool(app)!=bool(key): raise ValueError("Supply both app credentials or neither")
@@ -20,7 +31,7 @@ items=[
  ("Switch 96","Keyboards",5990,"96% • Linear • USB-C","aqua")]
 catalog=[dict(id=i,name=n,category=c,price=p,spec=s,color=k) for i,(n,c,p,s,k) in enumerate(items)]
 def call(path,headers,data=None):
-    conn=http.client.HTTPConnection(gateway.hostname,gateway.port,timeout=6)
+    conn=transport(gateway.hostname,gateway.port,timeout=90 if public_host else 6)
     try:
         conn.request("POST" if data else "GET",path,json.dumps(data) if data else None,headers)
         r=conn.getresponse()
@@ -75,7 +86,7 @@ class Shop(BaseHTTPRequestHandler):
     def do_POST(self):
         op=self.path.removeprefix("/api/")
         if self.path!="/api/"+op or op not in ("catalog","compare","export","purchase-preview"):return self.send(404,{})
-        if self.headers.get("X-ByteCart")!="store" or self.headers.get_content_type()!="application/json" or self.headers.get("Host") not in ("localhost:18181","127.0.0.1:18181"):
+        if self.headers.get("X-ByteCart")!="store" or self.headers.get_content_type()!="application/json" or self.headers.get("Host") not in allowed_hosts or (public_host and self.headers.get("Origin") != "https://" + public_host):
             return self.send(403,{"outcome":"Invalid origin"})
         try:
             length=int(self.headers.get("Content-Length",0))
@@ -98,4 +109,4 @@ class Shop(BaseHTTPRequestHandler):
             if op=="export":response["csv"]="id,customer,total\n1,Example Buyer,54990\n"
         self.send(status,response)
 if __name__=="__main__":
-    ThreadingHTTPServer(("0.0.0.0" if gateway.hostname=="firewall" else "127.0.0.1",18181),Shop).serve_forever()
+    ThreadingHTTPServer(listen,Shop).serve_forever()
