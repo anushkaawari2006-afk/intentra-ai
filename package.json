@@ -1,0 +1,16 @@
+{
+  "name": "intentra-ai",
+  "dependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "esbuild": "^0.28.2",
+    "gsap": "^3.15.1",
+    "lucide-react": "^1.92.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "three": "^0.187.0"
+  },
+  "scripts": {
+    "build": "esbuild src/main.jsx --bundle --minify --outfile=dist/app.js && tailwindcss -i src/style.css -o dist/ui.css --minify"
+  }
+}

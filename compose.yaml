@@ -1,0 +1,49 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: aithon
+      MYSQL_USER: aithon
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3307:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 4s
+      timeout: 3s
+      retries: 40
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  model:
+    build: ./model
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json')"]
+      interval: 4s
+      timeout: 3s
+      retries: 40
+  firewall:
+    build: .
+    ports:
+            - "127.0.0.1:18080:8080"
+    environment:
+      MYSQL_URL: "jdbc:mysql://mysql:3306/aithon?allowPublicKeyRetrieval=true&sslMode=DISABLED"
+      MYSQL_USER: aithon
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: redis
+      MODEL_URL: http://model:8000
+      OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:?Set OPERATOR_PASSWORD}
+      AGENT_PASSWORD: ${AGENT_PASSWORD:?Set AGENT_PASSWORD}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      model: {condition: service_healthy}
+volumes:
+  mysql-data:

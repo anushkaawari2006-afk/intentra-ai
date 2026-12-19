@@ -1,0 +1,17 @@
+services:
+  firewall:
+    env_file:
+      - ./bytecart/.pair/.env
+  bytecart:
+    env_file:
+      - ./bytecart/.pair/.env
+    build: ./bytecart
+    environment:
+      GATEWAY: http://firewall:8080
+      INTENTRA_APP_ID: ${INTENTRA_APP_ID:-}
+      INTENTRA_KEY: ${INTENTRA_KEY:-}
+    ports:
+      - "127.0.0.1:18181:18181"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
